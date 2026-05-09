@@ -1,5 +1,6 @@
 "use client";
 import React, { createContext, useContext, useReducer, useCallback, type Dispatch, type ReactNode } from "react";
+import type { AgentResponse } from "@/types/agent";
 
 /* ─── Types ───────────────────────────────────────────────────── */
 
@@ -45,6 +46,7 @@ export interface GuardianState {
   viewMode: "mindmap" | "agentstatus";
   activeNodes: string[];
   showRipple: { x: number; y: number } | null;
+  agentStatuses: Record<string, NodeInfo>;
 
   /* Console */
   logs: LogEntry[];
@@ -59,6 +61,7 @@ export interface GuardianState {
   expandedCards: number[];
   showMore: boolean;
   isLoadingMore: boolean;
+  result: AgentResponse | null;
 
   /* Header */
   presentationMode: boolean;
@@ -86,6 +89,8 @@ type Action =
   | { type: "SET_VIEW_MODE"; payload: "mindmap" | "agentstatus" }
   | { type: "SHOW_RIPPLE"; payload: { x: number; y: number } | null }
   | { type: "ADD_LOG"; payload: LogEntry }
+  | { type: "SET_RESULT"; payload: AgentResponse | null }
+  | { type: "SET_AGENT_STATUSES"; payload: Record<string, NodeInfo> }
   | { type: "TOGGLE_CONSOLE_MINIMIZE" }
   | { type: "CLOSE_CONSOLE" }
   | { type: "OPEN_CONSOLE" }
@@ -102,16 +107,6 @@ type Action =
   | { type: "CLOSE_ALL_DROPDOWNS" };
 
 /* ─── Initial state ───────────────────────────────────────────── */
-
-const defaultLogs: LogEntry[] = [
-  { time: "10:15:23.451", level: "INFO", agent: "Orchestrator", msg: "Nhận yêu cầu phân tích từ người dùng." },
-  { time: "10:15:23.458", level: "INFO", agent: "Web Crawler", msg: "Bắt đầu thu thập dữ liệu từ 156 nguồn..." },
-  { time: "10:15:24.102", level: "INFO", agent: "News Scanner", msg: "Đã quét 78 bài viết mới." },
-  { time: "10:15:24.893", level: "INFO", agent: "Hard-Numeric", msg: "Đang đối soát số liệu từ CSDL tài chính..." },
-  { time: "10:15:25.762", level: "SUCCESS", agent: "Hard-Numeric", msg: "Đối soát thành công. Độ khớp: 98.7%" },
-  { time: "10:15:26.311", level: "INFO", agent: "Fact Checker", msg: "Kiểm chứng 12 tuyên bố chính." },
-  { time: "10:15:26.998", level: "INFO", agent: "Orchestrator", msg: "Tổng hợp kết quả. Chuẩn bị đưa ra kết luận..." },
-];
 
 const defaultNotifications: Notification[] = [
   { id: "1", icon: "🔍", text: "Phát hiện 3 bài viết nghi ngờ mới", time: "2 phút trước", read: false },
@@ -132,7 +127,8 @@ const initialState: GuardianState = {
   viewMode: "mindmap",
   activeNodes: [],
   showRipple: null,
-  logs: defaultLogs,
+  agentStatuses: {},
+  logs: [],
   isConsoleMinimized: false,
   isConsoleClosed: false,
   autoScroll: true,
@@ -140,6 +136,7 @@ const initialState: GuardianState = {
   expandedCards: [],
   showMore: false,
   isLoadingMore: false,
+  result: null,
   presentationMode: false,
   soundOn: true,
   notificationsOpen: false,
@@ -181,6 +178,10 @@ function reducer(state: GuardianState, action: Action): GuardianState {
       return { ...state, showRipple: action.payload };
     case "ADD_LOG":
       return { ...state, logs: [...state.logs, action.payload] };
+    case "SET_RESULT":
+      return { ...state, result: action.payload };
+    case "SET_AGENT_STATUSES":
+      return { ...state, agentStatuses: action.payload };
     case "TOGGLE_CONSOLE_MINIMIZE":
       return { ...state, isConsoleMinimized: !state.isConsoleMinimized };
     case "CLOSE_CONSOLE":
@@ -255,46 +256,70 @@ export const NODE_INFO: Record<string, NodeInfo> = {
 
 /* ─── Submission pipeline ─────────────────────────────────────── */
 
-export function useSubmitPipeline() {
+/* ─── Live backend hook (SSE stream) ──────────────────────────── */
+
+export function useAgentBackend() {
   const dispatch = useGuardianDispatch();
 
-  const runPipeline = useCallback(
-    (query: string) => {
-      if (!query.trim()) return;
+  const analyze = useCallback(
+    async (query: string) => {
+      const trimmed = query.trim();
+      if (!trimmed) return;
 
+      // Reset state for fresh analysis
+      dispatch({ type: "SET_RESULT", payload: null });
+      dispatch({ type: "CLEAR_ACTIVE_NODES" });
       dispatch({ type: "START_PROCESSING" });
       dispatch({ type: "SUBMIT_FLASH" });
-      dispatch({ type: "CLEAR_ACTIVE_NODES" });
-
       setTimeout(() => dispatch({ type: "CLEAR_FLASH" }), 300);
 
-      const pipeline = [
-        { node: "web-crawler", delay: 400, log: { time: formatTime(), level: "INFO" as const, agent: "Web Crawler", msg: `Bắt đầu thu thập dữ liệu cho: "${query}"` } },
-        { node: "news-scanner", delay: 1000, log: { time: formatTime(1), level: "INFO" as const, agent: "News Scanner", msg: "Đang quét 156 nguồn tin tức..." } },
-        { node: "doc-analyzer", delay: 1800, log: { time: formatTime(2), level: "INFO" as const, agent: "Doc Analyzer", msg: "Phân tích 23 văn bản liên quan..." } },
-        { node: "fact-checker", delay: 2500, log: { time: formatTime(3), level: "INFO" as const, agent: "Fact Checker", msg: "Kiểm chứng chéo 12 tuyên bố chính." } },
-        { node: "hard-numeric", delay: 3200, log: { time: formatTime(4), level: "INFO" as const, agent: "Hard-Numeric", msg: "Đang đối soát số liệu từ CSDL tài chính..." } },
-        { node: "knowledge-base", delay: 3800, log: { time: formatTime(5), level: "INFO" as const, agent: "Knowledge Base", msg: "Truy vấn cơ sở tri thức..." } },
-      ];
+      try {
+        const { agentService } = await import("@/services/agentAdapter");
 
-      pipeline.forEach(({ node, delay, log }) => {
-        setTimeout(() => {
-          dispatch({ type: "ACTIVATE_NODE", payload: node });
-          dispatch({ type: "ADD_LOG", payload: log });
-        }, delay);
-      });
-
-      /* Final success */
-      setTimeout(() => {
-        dispatch({ type: "ADD_LOG", payload: { time: formatTime(6), level: "SUCCESS", agent: "Hard-Numeric", msg: "Đối soát thành công. Độ khớp: 98.7%" } });
-        dispatch({ type: "ADD_LOG", payload: { time: formatTime(7), level: "SUCCESS", agent: "Orchestrator", msg: "Phân tích hoàn tất. Kết luận: REAL — Độ tin cậy 90%" } });
+        await agentService.analyzeStream(trimmed, (event) => {
+          if (event.type === "log") {
+            const payload = event.payload as { time: string; level: "INFO" | "SUCCESS" | "ERROR" | "WARN"; agent: string; msg: string };
+            dispatch({ type: "ADD_LOG", payload });
+            // Activate node on map based on agent name from SSE
+            const nodeId = payload.agent.toLowerCase().replace(/\s+/g, "-");
+            dispatch({ type: "ACTIVATE_NODE", payload: nodeId });
+          }
+          if (event.type === "result") {
+            dispatch({ type: "SET_RESULT", payload: event.payload as unknown as AgentResponse });
+            dispatch({ type: "STOP_PROCESSING" });
+          }
+          // Handle SSE error event — stop gracefully instead of hanging
+          if (event.type === "error") {
+            const payload = event.payload as { msg?: string };
+            dispatch({
+              type: "ADD_LOG",
+              payload: {
+                time: formatTime(),
+                level: "ERROR",
+                agent: "Orchestrator",
+                msg: payload?.msg ?? "Backend returned an analysis error.",
+              },
+            });
+            dispatch({ type: "STOP_PROCESSING" });
+          }
+        });
+      } catch (err) {
+        dispatch({
+          type: "ADD_LOG",
+          payload: {
+            time: formatTime(),
+            level: "ERROR",
+            agent: "Orchestrator",
+            msg: `Lỗi kết nối: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        });
         dispatch({ type: "STOP_PROCESSING" });
-      }, 4800);
+      }
     },
     [dispatch],
   );
 
-  return runPipeline;
+  return analyze;
 }
 
 function formatTime(offsetSec = 0) {

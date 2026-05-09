@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { MainStage } from "@/components/MainStage";
 import { InsightPanel } from "@/components/InsightPanel";
 import { GuardianProvider, useGuardian, useGuardianDispatch } from "@/stores/GuardianStore";
+import { PortalRoot } from "@/components/PortalRoot";
 
 function DashboardShell() {
   const { presentationMode } = useGuardian();
@@ -43,6 +44,7 @@ function DashboardShell() {
       {!presentationMode && <Sidebar />}
       <MainStage nexusRef={nexusRef} />
       <InsightPanel />
+      <PortalRoot />
     </div>
   );
 }

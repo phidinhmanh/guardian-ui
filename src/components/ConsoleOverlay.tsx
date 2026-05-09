@@ -110,14 +110,15 @@ export function ConsoleOverlay() {
               <span className={msgColor(l.level, l.agent)}>{l.msg}</span>
             </div>
           ))}
-          {/* Awaiting cursor */}
-          <div className="flex gap-3 py-0.5 px-1 -mx-1">
-            <span className="text-white/20 w-[100px] shrink-0">[{new Date().toTimeString().slice(0, 8)}]</span>
-            <span className="text-[#5ba3ff] w-[60px] shrink-0">INFO</span>
-            <span className="text-white/60 w-[90px] shrink-0">System</span>
-            <span className="text-white/30">→</span>
-            <span className="text-white/50">Awaiting input<span className="cursor-blink ml-0.5 text-[#00ff88]">▌</span></span>
-          </div>
+          {!logs.length && (
+            <div className="flex gap-3 py-0.5 px-1 -mx-1">
+              <span className="text-white/20 w-[100px] shrink-0">[--:--:--]</span>
+              <span className="text-[#5ba3ff] w-[60px] shrink-0">INFO</span>
+              <span className="text-white/60 w-[90px] shrink-0">System</span>
+              <span className="text-white/30">→</span>
+              <span className="text-white/50">Chưa có log từ backend<span className="cursor-blink ml-0.5 text-[#00ff88]">▌</span></span>
+            </div>
+          )}
         </div>
 
         {/* ↓ LIVE badge */}

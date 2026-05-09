@@ -1,7 +1,21 @@
 "use client";
-import { ShieldCheck, FileText, Wifi, Bot, Clock, Menu } from "lucide-react";
+import { Menu } from "lucide-react";
+import { useGuardian } from "@/stores/GuardianStore";
 
 export function Sidebar() {
+  const { result, agentStatuses, logs } = useGuardian();
+  const connectedSources = new Set(
+    (result?.claims || []).flatMap((claim) => (claim.evidence || []).map((evidence) => evidence.source)).filter(Boolean),
+  ).size;
+  const activeAgents = Object.values(agentStatuses).filter((agent) => agent.status !== "idle").length;
+  const totalAgents = Object.keys(agentStatuses).length || 5;
+  const quickMetrics = [
+    { icon: <img src="/assets/icons/metric-case-folder.png" alt="Cases" className="size-5 object-contain opacity-50" />, label: "Tổng số case\nđã xử lý", value: result ? String(result?.claims?.length || 1) : "0", unit: "Claims" },
+    { icon: <img src="/assets/icons/metric-signal-tower.png" alt="Sources" className="size-5 object-contain opacity-50" />, label: "Nguồn tin\nđang kết nối", value: String(connectedSources), unit: "Sources" },
+    { icon: <img src="/assets/icons/metric-performance-gauge.png" alt="Agents" className="size-5 object-contain opacity-50" />, label: "Agent\nđang hoạt động", value: `${activeAgents} / ${totalAgents}`, unit: "Online" },
+    { icon: <img src="/assets/icons/icon_002.png" alt="Logs" className="size-5 object-contain opacity-50" />, label: "Tổng log\nphiên hiện tại", value: String(logs?.length || 0), unit: "Logs" },
+  ];
+
   return (
     <aside className="w-[220px] shrink-0 flex flex-col h-full bg-[#0e0e0e] border-r border-white/[0.06]">
       {/* Logo */}
@@ -9,7 +23,7 @@ export function Sidebar() {
         <div className="flex items-center gap-3">
           <div className="relative shield-glow">
             <div className="size-10 rounded-lg bg-[#00ff88]/10 border border-[#00ff88]/40 flex items-center justify-center">
-              <ShieldCheck className="size-6 text-[#00ff88]" />
+              <img src="/assets/icons/guardian-brand-logo.png" alt="Logo" className="size-8 object-contain" />
             </div>
           </div>
           <div>
@@ -37,7 +51,7 @@ export function Sidebar() {
           <div className="absolute inset-2 rounded-full border-[3px] border-[#00ff88]/60 ring-pulse" />
           {/* Center content */}
           <div className="absolute inset-5 rounded-full bg-[#0a0a0a] border border-[#00ff88]/20 flex flex-col items-center justify-center">
-            <ShieldCheck className="size-5 text-[#00ff88] mb-1" />
+            <img src="/assets/icons/health-check-shield.png" alt="Status" className="size-7 object-contain mb-1" />
             <span className="text-[#00ff88] font-bold text-[13px] tracking-wide" style={{textShadow:'0 0 12px rgba(0,255,136,0.6)'}}>AN TOÀN</span>
             <span className="text-[8px] text-white/40 text-center leading-tight mt-0.5">Tình trạng hệ thống<br/>Ổn định</span>
           </div>
@@ -59,12 +73,7 @@ export function Sidebar() {
         <div className="mb-4">
           <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/30 mb-3 block">Quick Metrics</span>
           <div className="flex flex-col">
-            {[
-              { icon: <FileText className="size-4 text-white/30" />, label: "Tổng số case\nđã xử lý", value: "1,248", unit: "Cases" },
-              { icon: <Wifi className="size-4 text-white/30" />, label: "Nguồn tin\nđang kết nối", value: "156", unit: "Sources" },
-              { icon: <Bot className="size-4 text-white/30" />, label: "Agent\nđang hoạt động", value: "8 / 8", unit: "Online" },
-              { icon: <Clock className="size-4 text-white/30" />, label: "Thời gian hoạt động\n(Uptime)", value: "99.98", unit: "%" },
-            ].map((m, i) => (
+            {quickMetrics.map((m, i) => (
               <div key={i} className={`flex items-center justify-between py-3 ${i > 0 ? 'border-t border-white/[0.06]' : ''}`}>
                 <div className="flex items-center gap-2.5">
                   {m.icon}
